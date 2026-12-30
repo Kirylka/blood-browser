@@ -7,6 +7,9 @@ priv struct Spatial {
     matrix: [f32;16]
     center: f32
     preserve: bool
+    nested: bool
+    // Children on this plane come first, then separate planes behind and in front of it.
+    flat: u64 = 0
     before: u64 = 0
 }
 
@@ -79,7 +82,7 @@ priv fn plan_depth(mut sc:Scene,t:layout.Tree,st:css.Styles) {
         let w = m[3]*cx+m[7]*cy+m[15]
         let center = if w > 0.0 { sane(z/w) } else { -FAR }
         sc.items[ix].changes_canvas = true
-        sc.spatial.insert(ix,Spatial { matrix:m,center,preserve:keep })
+        sc.spatial.insert(ix,Spatial { matrix:m,center,preserve:keep,nested })
     }
     if sc.spatial.is_empty() { return }
     // A stable painter's order for non-intersecting siblings. Intersecting
@@ -87,16 +90,21 @@ priv fn plan_depth(mut sc:Scene,t:layout.Tree,st:css.Styles) {
     for ix in 1u32..sc.items.len().to_u32() {
         let .Some(group) = sc.spatial.lookup(ix) else { continue }
         if !group.preserve { continue }
+        let kids:Vec<u32> = []
         let keys:Vec<(f32,u64,u32)> = []
         let split:u64 = 0
         for child in sc.items[ix].kids {
-            let z = if sc.spatial.lookup(child) is .Some(c) { c.center } else { group.center }
-            if z < group.center { split += 1 }
-            keys.push((z,keys.len(),child))
+            // A flat wrapper breaks the 3D context even when it has no stacking item of its own.
+            if sc.spatial.lookup(child) is .Some(c) && c.nested {
+                if c.center < group.center { split += 1 }
+                keys.push((c.center,keys.len(),child))
+            } else { kids.push(child) }
         }
         keys.sort_by { a,b => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { a.1.cmp(b.1) } }
-        sc.items[ix].kids = [e.2 for e in keys]
-        sc.spatial.insert(ix,Spatial { before:split,..group })
+        let flat = kids.len()
+        for e in keys { kids.push(e.2) }
+        sc.items[ix].kids = move kids
+        sc.spatial.insert(ix,Spatial { flat,before:flat+split,..group })
     }
 }
 
