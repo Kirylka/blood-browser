@@ -109,8 +109,8 @@ test "flat descendants and coplanar transformed siblings keep stacking order" {
     d.set_attr(blue,base.atom.STYLE,"position:absolute;inset:0;background:blue")
     let e = css.Engine.new(css.Media {})
     let db = fonts.FontDb.new()
-    for z in [0i32,10] {
-        d.set_attr(red,base.atom.STYLE,"position:absolute;inset:0;background:red;transform:translateZ(${z}px)")
+    for (z,extra) in [(0i32,""),(10,""),(0,"transform-style:preserve-3d")] {
+        d.set_attr(red,base.atom.STYLE,"position:absolute;inset:0;background:red;transform:translateZ(${z}px);$extra")
         let st = e.style_all(mut d)
         let t = layout.run(d,st,mut db,Map.new(),layout.Options { viewport:base.Size { w:100.0,h:100.0 } })
         let bm = render(t,d,st,mut db,Images.new(),Options { clip:rect(0.0,0.0,100.0,100.0) })

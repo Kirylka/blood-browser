@@ -8,6 +8,7 @@ priv struct Spatial {
     center: f32
     preserve: bool
     nested: bool
+    facing_parent: u32 = NONE
     // Children on this plane come first, then separate planes behind and in front of it.
     flat: u64 = 0
     before: u64 = 0
@@ -77,7 +78,10 @@ priv fn plan_depth(mut sc:Scene,t:layout.Tree,st:css.Styles) {
         if distance >= 0.0 { m = css.mul_3d(camera(st,sid,distance,depth_rect(sc,t,up)),m) }
         // A coplanar leaf paints in stacking order with flat siblings. Keep its
         // transform local because the parent plane will apply its own matrix.
-        if nested && !keep && m[2] == 0.0 && m[6] == 0.0 && m[14] == 0.0 {
+        let facing_parent = NONE
+        if nested && (!keep || sc.items[ix].kids.is_empty()) && m[2] == 0.0 && m[6] == 0.0 && m[14] == 0.0 {
+            // Painting stays local, but backface visibility uses the full 3D context.
+            facing_parent = sc.layer[up]
             nested = false
         }
         if nested && parent is .Some(p) { m = css.mul_3d(p.matrix,m) }
@@ -87,7 +91,7 @@ priv fn plan_depth(mut sc:Scene,t:layout.Tree,st:css.Styles) {
         let w = m[3]*cx+m[7]*cy+m[15]
         let center = if w > 0.0 { sane(z/w) } else { -FAR }
         sc.items[ix].changes_canvas = true
-        sc.spatial.insert(ix,Spatial { matrix:m,center,preserve:keep,nested })
+        sc.spatial.insert(ix,Spatial { matrix:m,center,preserve:keep,nested,facing_parent })
     }
     if sc.spatial.is_empty() { return }
     // A stable painter's order for non-intersecting siblings. Intersecting
@@ -122,7 +126,11 @@ priv fn turned_away(v:View,ix:u32,r:base.Rect) -> bool {
     let id = v.tree.boxes[b].style
     if !hides_back(v.css,id) { return false }
     let s = style(v,b)
-    let m = if v.scene.spatial.lookup(ix) is .Some(x) { x.matrix } else if s.transform.is_empty() { return false }
+    let m = if v.scene.spatial.lookup(ix) is .Some(x) {
+        if x.facing_parent != NONE && v.scene.spatial.lookup(x.facing_parent) is .Some(parent) {
+            css.mul_3d(parent.matrix,x.matrix)
+        } else { x.matrix }
+    } else if s.transform.is_empty() { return false }
         else { css.spatial_matrix(v.css,s.transform,r.w,r.h) }
     let sub = det_3([m[0],m[4],m[12],m[1],m[5],m[13],m[3],m[7],m[15]])
     // The whole determinant, expanded along the z row.
