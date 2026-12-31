@@ -75,7 +75,12 @@ priv fn plan_depth(mut sc:Scene,t:layout.Tree,st:css.Styles) {
         let y = r.y+st.resolve(s.transform_origin.1,r.h)
         let m = pivot(css.spatial_matrix(st,s.transform,r.w,r.h),x,y)
         if distance >= 0.0 { m = css.mul_3d(camera(st,sid,distance,depth_rect(sc,t,up)),m) }
-        if parent is .Some(p) && p.preserve { m = css.mul_3d(p.matrix,m) }
+        // A coplanar leaf paints in stacking order with flat siblings. Keep its
+        // transform local because the parent plane will apply its own matrix.
+        if nested && !keep && m[2] == 0.0 && m[6] == 0.0 && m[14] == 0.0 {
+            nested = false
+        }
+        if nested && parent is .Some(p) { m = css.mul_3d(p.matrix,m) }
         let cx = r.x+r.w*0.5
         let cy = r.y+r.h*0.5
         let z = m[2]*cx+m[6]*cy+m[14]

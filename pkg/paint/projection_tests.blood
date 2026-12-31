@@ -92,3 +92,29 @@ test "a flat wrapper keeps its stacking descendants on the transformed parent pl
         assert pixel(bm,120,120) == base.WHITE
     }
 }
+
+test "flat descendants and coplanar transformed siblings keep stacking order" {
+    let d = dom.Document.new()
+    let h = d.create_element("html")
+    d.append(d.root,h)
+    let group = d.create_element("div")
+    d.append(h,group)
+    let red = d.create_element("div")
+    d.append(group,red)
+    let flat = d.create_element("div")
+    d.append(group,flat)
+    let blue = d.create_element("div")
+    d.append(flat,blue)
+    d.set_attr(group,base.atom.STYLE,"position:absolute;width:60px;height:60px;transform:translateX(0px);transform-style:preserve-3d")
+    d.set_attr(blue,base.atom.STYLE,"position:absolute;inset:0;background:blue")
+    let e = css.Engine.new(css.Media {})
+    let db = fonts.FontDb.new()
+    for z in [0i32,10] {
+        d.set_attr(red,base.atom.STYLE,"position:absolute;inset:0;background:red;transform:translateZ(${z}px)")
+        let st = e.style_all(mut d)
+        let t = layout.run(d,st,mut db,Map.new(),layout.Options { viewport:base.Size { w:100.0,h:100.0 } })
+        let bm = render(t,d,st,mut db,Images.new(),Options { clip:rect(0.0,0.0,100.0,100.0) })
+        let expected = if z == 0 { rgb(0,0,255) } else { rgb(255,0,0) }
+        assert pixel(bm,30,30) == expected
+    }
+}
